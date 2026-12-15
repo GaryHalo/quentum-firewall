@@ -14,39 +14,44 @@ from firewall.free_firewall import FreeQuentumFirewall, Packet
 
 
 class ExtremeQuantumFirewall(FreeQuentumFirewall):
-    def __init__(self, shared_mirror_secret: str | None = None):
+    def __init__(self, shared_mirror_secret: str | None = None, phase_tolerance: float = 1e-3):
         super().__init__()
         self.secret = shared_mirror_secret or os.environ.get("EXTREME_MIRROR_SECRET", "CHANGE_ME_LOCAL_SECRET")
+        self.phase_tolerance = phase_tolerance
         self.qnode = self._build_qnode() if HAS_PENNYLANE else None
 
     def _build_qnode(self):
         try:
-            dev = qml.device("lightning.gpu", wires=2, shots=256)
+            dev = qml.device("lightning.gpu", wires=2)
         except Exception:
-            dev = qml.device("default.qubit", wires=2, shots=256)
+            dev = qml.device("default.qubit", wires=2)
 
+        @qml.set_shots(256)
         @qml.qnode(dev)
-        def _circuit(phase_shift: float):
+        def _circuit(phase_delta: float):
             qml.Hadamard(wires=0)
             qml.CNOT(wires=[0, 1])
-            qml.RZ(phase_shift, wires=0)
-            qml.RZ(-phase_shift, wires=1)
+            qml.RZ(phase_delta, wires=0)
+            qml.RZ(-phase_delta, wires=1)
             return qml.counts(wires=[0, 1])
 
         return _circuit
 
     def derive_phase(self, node_id: str, session_nonce: str) -> float:
         digest = hashlib.sha256(f"{self.secret}:{node_id}:{session_nonce}".encode()).hexdigest()
-        scale = np.pi if np is not None else 3.141592653589793
+        scale = float(np.pi) if np is not None else 3.141592653589793
         return (int(digest[:8], 16) / 0xFFFFFFFF) * scale
 
     def verify_mirror(self, node_id: str, client_phase: float, session_nonce: str) -> tuple[bool, float]:
         if not self.qnode:
             return False, 0.0
         expected = self.derive_phase(node_id, session_nonce)
-        counts = self.qnode(abs(expected - client_phase))
+        phase_delta = abs(expected - client_phase)
+        if phase_delta > self.phase_tolerance:
+            return False, 0.0
+        counts = self.qnode(0.0)
         total = sum(counts.values()) or 1
-        score = (counts.get("00", 0) + counts.get("11", 0)) / total
+        score = float((counts.get("00", 0) + counts.get("11", 0)) / total)
         return score >= 0.95, round(score, 4)
 
     def process_extreme(self, pkt: Packet, node_id: str, client_phase: float, nonce: str) -> dict:
