@@ -34,6 +34,21 @@ class TestQuentumFirewall(unittest.TestCase):
         self.assertGreater(bad_phase["jitter_ms"], 0.0)
         self.assertIn("RELAY_TO_SANDBOX_SEED_ZONE", bad_phase["route"])
 
+    def test_extreme_invalid_license_and_non_torrent(self):
+        eqf = ExtremeQuantumFirewall(license_key="BAD-KEY-0000")
+        torrent_pkt = Packet("198.51.100.77", 51413, "TCP", 128, is_torrent_handshake=True)
+        phase = eqf.derive_phase("node-01", "nonce-001")
+
+        bad_lic = eqf.process_extreme(torrent_pkt, node_id="node-01", client_phase=phase, nonce="nonce-001")
+        self.assertFalse(bad_lic["license_valid"])
+        self.assertEqual(bad_lic["bell_correlation"], 0.0)
+        self.assertIn("RELAY_TO_SANDBOX_SEED_ZONE", bad_lic["route"])
+
+        valid_eqf = ExtremeQuantumFirewall(license_key="EXT10-1234-5678-9012")
+        non_torrent = Packet("198.51.100.88", 80, "TCP", 64, is_torrent_handshake=False)
+        res = valid_eqf.process_extreme(non_torrent, node_id="node-01", client_phase=phase, nonce="nonce-001")
+        self.assertNotIn("STAGE_2_PRIORITY_MIRROR_RELAY", res["route"])
+
 
 if __name__ == "__main__":
     unittest.main()
