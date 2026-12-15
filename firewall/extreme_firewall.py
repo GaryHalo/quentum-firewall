@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 
 try:
     import numpy as np
@@ -12,13 +13,28 @@ except ImportError:
 
 from firewall.free_firewall import FreeQuentumFirewall, Packet
 
+LICENSE_PATTERN = re.compile(r"^EXT10-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$")
+
 
 class ExtremeQuantumFirewall(FreeQuentumFirewall):
-    def __init__(self, shared_mirror_secret: str | None = None, phase_tolerance: float = 1e-3):
+    def __init__(
+        self,
+        shared_mirror_secret: str | None = None,
+        license_key: str | None = None,
+        phase_tolerance: float = 1e-3,
+    ):
         super().__init__()
         self.secret = shared_mirror_secret or os.environ.get("EXTREME_MIRROR_SECRET", "CHANGE_ME_LOCAL_SECRET")
+        self.license_key = license_key or os.environ.get("EXTREME_LICENSE_KEY", "")
         self.phase_tolerance = phase_tolerance
         self.qnode = self._build_qnode() if HAS_PENNYLANE else None
+
+    @staticmethod
+    def validate_license_key(key: str | None) -> bool:
+        """Validate the $10.00 Extreme tier license key format (EXT10-XXXX-XXXX-XXXX)."""
+        if not key:
+            return False
+        return bool(LICENSE_PATTERN.match(key.strip()))
 
     def _build_qnode(self):
         try:
@@ -54,22 +70,36 @@ class ExtremeQuantumFirewall(FreeQuentumFirewall):
         score = float((counts.get("00", 0) + counts.get("11", 0)) / total)
         return score >= 0.95, round(score, 4)
 
-    def process_extreme(self, pkt: Packet, node_id: str, client_phase: float, nonce: str) -> dict:
+    def process_extreme(
+        self,
+        pkt: Packet,
+        node_id: str,
+        client_phase: float,
+        nonce: str,
+        license_key: str | None = None,
+    ) -> dict:
         passed, status = self.state_one_screen(pkt)
         if not passed:
             return {"tier": "EXTREME_10", "ip": pkt.src_ip, "action": "BLOCKED", "reason": status}
 
-        verified, score = self.verify_mirror(node_id, client_phase, nonce)
-        if verified and status == "TAG_SURVIVAL_TORRENT":
-            return {
-                "tier": "EXTREME_10",
-                "ip": pkt.src_ip,
-                "action": "FORWARDED",
-                "tag": status,
-                "jitter_ms": 0.0,
-                "bell_correlation": score,
-                "route": f"STAGE_2_PRIORITY_MIRROR_RELAY -> {pkt.src_ip}:{pkt.dst_port} (Unthrottled Sync)",
-            }
+        active_key = license_key if license_key is not None else self.license_key
+        license_valid = self.validate_license_key(active_key)
+
+        if license_valid:
+            verified, score = self.verify_mirror(node_id, client_phase, nonce)
+            if verified and status == "TAG_SURVIVAL_TORRENT":
+                return {
+                    "tier": "EXTREME_10",
+                    "ip": pkt.src_ip,
+                    "action": "FORWARDED",
+                    "tag": status,
+                    "license_valid": True,
+                    "jitter_ms": 0.0,
+                    "bell_correlation": score,
+                    "route": f"STAGE_2_PRIORITY_MIRROR_RELAY -> {pkt.src_ip}:{pkt.dst_port} (Unthrottled Sync)",
+                }
+        else:
+            verified, score = False, 0.0
 
         delay_ms = self.the_time_trick(status)
         route = self.stage_two_zone_relay(pkt, status)
@@ -78,6 +108,7 @@ class ExtremeQuantumFirewall(FreeQuentumFirewall):
             "ip": pkt.src_ip,
             "action": "FORWARDED",
             "tag": status,
+            "license_valid": license_valid,
             "jitter_ms": delay_ms,
             "bell_correlation": score,
             "route": route,
