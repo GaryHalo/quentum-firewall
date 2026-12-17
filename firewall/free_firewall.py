@@ -13,7 +13,7 @@ class Packet:
     malformed: bool = False
 
 
-class FreeQuentumFirewall:
+class FreeQuantumFirewall:
     TORRENT_PORT = 51413
     MAX_PUBLIC_PEER_RATE = 25
 

@@ -11,12 +11,12 @@ except ImportError:
     qml = None
     HAS_PENNYLANE = False
 
-from firewall.free_firewall import FreeQuentumFirewall, Packet
+from firewall.free_firewall import FreeQuantumFirewall, Packet
 
 LICENSE_PATTERN = re.compile(r"^EXT10-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$")
 
 
-class ExtremeQuantumFirewall(FreeQuentumFirewall):
+class ExtremeQuantumFirewall(FreeQuantumFirewall):
     def __init__(
         self,
         shared_mirror_secret: str | None = None,
