@@ -1,6 +1,6 @@
 # Halonen's Free Quantum Firewall
 
-Prototype Linux packet-screening, timing-jitter (`The Time Trick`), and `Stage 2 Zone Relay` ruleset designed to isolate public **Survival Knowledge Torrent** (`port 51413`) traffic from local network zones.
+Prototype Linux packet-screening, timing-jitter (`The Time Trick`), and `Stage 2 Zone Relay` ruleset designed to isolate threats to the public.
 
 ## Included in This Release (`main`)
 - `firewall/free_firewall.py`: Stage One packet screening, time-trick jitter pacing, and Stage Two Zone Relay routing.
